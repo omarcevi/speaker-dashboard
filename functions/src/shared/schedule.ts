@@ -167,6 +167,18 @@ export function talksRemovedBy(before: Schedule, after: Schedule): string[] {
   return before.slots.flatMap((x) => (x.submissionId !== null && !kept.has(x.submissionId) ? [x.submissionId] : []))
 }
 
+/** Wraps an edit the user confirmed for `ids` (the talks it sends back, worked out on the schedule as shown). On the
+ *  stored schedule it is refused when it would send back a different set, so nobody loses a talk they were not asked about. */
+export function withConfirmedRemovals(edit: (s: Schedule) => Schedule, ids: readonly string[]): (s: Schedule) => Schedule {
+  return (s) => {
+    const next = edit(s)
+    const removed = new Set(talksRemovedBy(s, next))
+    const expected = new Set(ids)
+    if (removed.size !== expected.size || [...removed].some((id) => !expected.has(id))) throw new ScheduleError('Someone just changed this slot')
+    return next
+  }
+}
+
 /** The sheet's layout: three halls, five bands, and the slots that fit before the Panel. */
 export function sheetLayout(newId: () => string): Schedule {
   const hall = (name: string, slotMinutes: number): ScheduleHall => ({ id: newId(), name, slotMinutes, gapMinutes: 10, firstStart: '11:00' })

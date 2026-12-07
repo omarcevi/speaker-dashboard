@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY_SCHEDULE, ScheduleError, checkCaps, addHall, addSlot, moveHall, nextSlotTimes, place, readSchedule, removeBand, removeHall,
-  removeSlot, setBand, sheetLayout, talksRemovedBy, toMin, toTime, unplace, updateHall, updateSlot,
+  removeSlot, setBand, sheetLayout, talksRemovedBy, toMin, toTime, unplace, updateHall, updateSlot, withConfirmedRemovals,
 } from '../src/shared/schedule.js'
 
 const hall = (o = {}) => ({ id: 'h1', name: 'Hall', slotMinutes: 30, gapMinutes: 10, firstStart: '09:00', ...o })
@@ -236,6 +236,27 @@ describe('unplace / talksRemovedBy', () => {
     expect(unplace(s, 't1').slots[0].submissionId).toBeNull()
     expect(talksRemovedBy(s, unplace(s, 't1'))).toEqual(['t1'])
     expect(talksRemovedBy(s, s)).toEqual([])
+  })
+})
+
+describe('withConfirmedRemovals', () => {
+  const two = () => sch({ slots: [slot({ submissionId: 't1' }), slot({ id: 's2', start: '09:40', end: '10:10', submissionId: 't2' })] })
+  it('applies the edit when it sends back the confirmed talks', () => {
+    const edit = withConfirmedRemovals((s) => removeHall(s, 'h1'), ['t2', 't1'])
+    expect(edit(two()).slots).toEqual([])
+  })
+  it('refuses when the stored schedule would send back more talks', () => {
+    const edit = withConfirmedRemovals((s) => removeHall(s, 'h1'), ['t1'])
+    expect(() => edit(two())).toThrow(new ScheduleError('Someone just changed this slot'))
+  })
+  it('refuses when a confirmed talk is no longer there', () => {
+    const edit = withConfirmedRemovals((s) => removeSlot(s, 's1'), ['t1'])
+    expect(() => edit(sch({ slots: [slot()] }))).toThrow(new ScheduleError('Someone just changed this slot'))
+  })
+  it('refuses an edit confirmed for no talks that would now send one back', () => {
+    const edit = withConfirmedRemovals((s) => removeSlot(s, 's1'), [])
+    expect(edit(sch({ slots: [slot()] })).slots).toEqual([])
+    expect(() => edit(sch({ slots: [slot({ submissionId: 't1' })] }))).toThrow(new ScheduleError('Someone just changed this slot'))
   })
 })
 

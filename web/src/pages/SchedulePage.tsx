@@ -7,25 +7,34 @@ import ScheduleTalkList from '../components/ScheduleTalkList.tsx'
 import { changeSchedule } from '../data/actions.ts'
 import { useData } from '../data/DataProvider.tsx'
 import { cardFor } from '../lib/cards.ts'
-import { addHall, addSlot, place, ScheduleError, sheetLayout, talksRemovedBy, unplace } from '../lib/schedule.ts'
-import { slotNotes, unplacedTalks, warningCount } from '../lib/scheduleView.ts'
+import { addHall, addSlot, place, ScheduleError, sheetLayout, talksRemovedBy, unplace, withConfirmedRemovals } from '../lib/schedule.ts'
+import { isApproved, slotNotes, unplacedTalks, warningCount } from '../lib/scheduleView.ts'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const newId = () => crypto.randomUUID()
 
 type Editing = { kind: 'hall'; id: string } | { kind: 'slot'; id: string } | { kind: 'band'; band: ScheduleBand; isNew: boolean }
-interface Pending { edit: Edit; count: number; after?: () => void }
+/** `ids`: the talks the edit sends back; `back`: how many of them reappear on the list (the rest are no longer approved or missing). */
+interface Pending { edit: Edit; ids: string[]; back: number; after?: () => void }
 
-function Confirm({ count, busy, onYes, onNo }: { count: number; busy: boolean; onYes: () => void; onNo: () => void }) {
-  const yes = useRef<HTMLButtonElement>(null)
-  useEffect(() => { yes.current?.focus() }, [])
+const goBack = (n: number) => (n === 1 ? '1 talk goes back to the list' : `${n} talks go back to the list`)
+const comeOff = (n: number) => (n === 1 ? '1 talk comes off the board' : `${n} talks come off the board`)
+function confirmText(count: number, back: number): string {
+  if (back === count) return `${goBack(count)}.`
+  if (back === 0) return `${comeOff(count)}.`
+  return `${comeOff(count)}; ${back === 1 ? '1 goes' : `${back} go`} back to the list.`
+}
+
+function Confirm({ count, back, busy, onYes, onNo }: { count: number; back: number; busy: boolean; onYes: () => void; onNo: () => void }) {
+  const no = useRef<HTMLButtonElement>(null)
+  useEffect(() => { no.current?.focus() }, [])
   return (
     <div className="note" role="alert">
-      <span>{count === 1 ? '1 talk goes' : `${count} talks go`} back to the list.</span>
+      <span>{confirmText(count, back)}</span>
       <span className="actions">
-        <button type="button" className="btn sm" onClick={onNo}>Cancel</button>
-        <button ref={yes} type="button" className="btn sm primary" disabled={busy} onClick={onYes}>Go ahead</button>
+        <button ref={no} type="button" className="btn sm" onClick={onNo}>Cancel</button>
+        <button type="button" className="btn sm primary" disabled={busy} onClick={onYes}>Go ahead</button>
       </span>
     </div>
   )
@@ -61,30 +70,37 @@ export default function SchedulePage() {
     }
   }
 
-  // Tried on the schedule as shown first: a refusal shows at once, and talks it would send back are confirmed.
-  const run: Run = (edit, after) => {
+  // Tried on the schedule as shown first: a refusal shows at once. Removing a slot, hall or band that sends talks back
+  // asks first, and the save is refused if the stored schedule would send back other talks. Placing and unplacing a
+  // talk ({ confirm: false }) never asks.
+  const run: Run = (edit, after, { confirm = true } = {}) => {
     if (busy) return
     setError(null)
     setPending(null)
     let next
     try { next = edit(schedule) } catch (e) { setError(errorText(e)); return }
     if (next === schedule) { after?.(); return }
-    const count = talksRemovedBy(schedule, next).length
-    if (count > 0) { setPending({ edit, count, after }); return }
-    void commit(edit, after)
+    if (!confirm) { void commit(edit, after); return }
+    const ids = talksRemovedBy(schedule, next)
+    if (ids.length > 0) {
+      const back = ids.filter((id) => { const c = cardFor(cards, id); return c !== undefined && isApproved(c, reviews) }).length
+      setPending({ edit, ids, back, after })
+      return
+    }
+    void commit(withConfirmedRemovals(edit, ids), after)
   }
 
   const confirm = () => {
     if (!pending) return
-    const { edit, after } = pending
+    const { edit, ids, after } = pending
     setPending(null)
-    void commit(edit, after)
+    void commit(withConfirmedRemovals(edit, ids), after)
   }
 
   const startFromSheet = () => {
     const layout = sheetLayout(newId)
     run((s) => {
-      if (s.halls.length || s.slots.length || s.bands.length) throw new ScheduleError('The schedule already has halls or bands; reload to see them')
+      if (s.halls.length || s.slots.length || s.bands.length) throw new ScheduleError('The schedule already has content, so the sheet layout was not added')
       return layout
     })
   }
@@ -96,8 +112,9 @@ export default function SchedulePage() {
   const placeSelected = (slotId: string) => {
     if (!picked) return
     const occupant = schedule.slots.find((x) => x.id === slotId)?.submissionId ?? null
-    run((s) => place(s, picked, slotId, occupant), () => setSelected(null))
+    run((s) => place(s, picked, slotId, occupant), () => setSelected(null), { confirm: false })
   }
+  const unplaceTalk = (cardId: string) => run((s) => unplace(s, cardId), undefined, { confirm: false })
 
   const editor = (() => {
     if (!admin || !editing) return null
@@ -141,7 +158,7 @@ export default function SchedulePage() {
             {error && <p className="error" role="alert">{error}</p>}
             {busy && <p className="hint" role="status">Saving…</p>}
           </div>
-          {pending && <Confirm count={pending.count} busy={busy} onYes={confirm} onNo={() => setPending(null)} />}
+          {pending && <Confirm count={pending.ids.length} back={pending.back} busy={busy} onYes={confirm} onNo={() => setPending(null)} />}
           {admin && picked && (
             <div className="note">
               <span>Choose a slot for <b>{pickedCard?.title ?? 'this talk'}</b>: press “Place here”.</span>
@@ -150,19 +167,20 @@ export default function SchedulePage() {
           )}
           {editor}
           <div className="sched-layout">
-            <ScheduleBoard schedule={schedule} cards={cards} notes={notes} admin={admin} selected={admin ? picked : null}
-              onDrop={(cardId, slotId, expected) => run((s) => place(s, cardId, slotId, expected), () => setSelected(null))}
+            <ScheduleBoard schedule={schedule} cards={cards} notes={notes} admin={admin} busy={busy} selected={admin ? picked : null}
+              onDrop={(cardId, slotId, expected) => run((s) => place(s, cardId, slotId, expected), () => setSelected(null), { confirm: false })}
               onPlaceSelected={placeSelected}
-              onUnplace={(cardId) => run((s) => unplace(s, cardId))}
+              onUnplace={unplaceTalk}
               onSelect={setSelected}
               onAddSlot={(hallId) => { const id = newId(); run((s) => addSlot(s, hallId, id)) }}
               onAddHall={addNewHall}
+              onAddBand={addBand}
               onSheetLayout={startFromSheet}
               onEditHall={(id) => setEditing({ kind: 'hall', id })}
               onEditSlot={(id) => setEditing({ kind: 'slot', id })}
               onEditBand={(id) => { const band = schedule.bands.find((b) => b.id === id); if (band) setEditing({ kind: 'band', band, isNew: false }) }} />
-            <ScheduleTalkList talks={talks} query={query} onQuery={setQuery} admin={admin} selected={admin ? picked : null}
-              onSelect={setSelected} onUnplace={(cardId) => run((s) => unplace(s, cardId))} />
+            <ScheduleTalkList talks={talks} total={unplacedIds.size} query={query} onQuery={setQuery} admin={admin} busy={busy} selected={admin ? picked : null}
+              onSelect={setSelected} onUnplace={unplaceTalk} />
           </div>
         </>
       )}

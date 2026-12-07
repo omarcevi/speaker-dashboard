@@ -646,8 +646,9 @@ html.projector .emails-card { display: none; }
 /* Schedule board: halls as columns on one time axis, bands across all halls, the unplaced talks beside it.
    Warnings stay neutral (dashed ink), as on the email screens: the four colours are only for review status. */
 .sched-status { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 12px; min-height: 20px; }
-.sched-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap); margin-top: 16px; align-items: start; }
+.sched-layout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: var(--gap); margin-top: 16px; align-items: start; }
 .sched-empty .actions { justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.sched-empty-bands { margin-top: 12px; display: grid; gap: 4px; font-size: 13px; color: var(--text); }
 .sched-scroll { overflow-x: auto; padding: 12px 12px 16px 0; }
 .sched-grid { display: grid; grid-template-rows: auto auto; column-gap: 8px; }
 .sched-corner { grid-row: 1; grid-column: 1; }
@@ -668,23 +669,28 @@ html.projector .emails-card { display: none; }
 .sched-band span { color: var(--muted); }
 button.sched-band { cursor: pointer; }
 button.sched-band:hover { background: var(--control); }
-.sched-slot { position: absolute; left: 0; right: 0; height: var(--h); overflow: hidden; padding: 4px 8px; border-radius: var(--r-chip);
+.sched-slot { position: absolute; left: 0; right: 0; overflow: hidden; padding: 2px 8px; border-radius: var(--r-chip);
   border: 1px solid var(--border); background: var(--surface); font-size: 13px; line-height: 17px; }
 .sched-slot.open { background: var(--raised); border-style: dashed; border-color: var(--control); }
 .sched-slot.filled[draggable="true"] { cursor: grab; }
 .sched-slot.warn { border: 1px dashed var(--text); }
 .sched-slot.over { border: 2px solid var(--text); }
-.sched-slot:hover, .sched-slot:focus-within { height: auto; min-height: var(--h); z-index: 4; box-shadow: 0 4px 16px -6px rgba(32, 33, 36, 0.35); } /* taste-skill-ignore: a short slot opens over its neighbours */
-.sched-time { font-size: 12px; color: var(--muted); }
-.sched-time .link-btn { color: var(--muted); font-size: 12px; text-decoration: none; }
-.sched-time .link-btn:hover { color: var(--text); text-decoration: underline; }
+.sched-line { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.sched-line.warn-line::before { width: 14px; height: 14px; font-size: 10px; transform: none; }
+.sched-time { flex: none; font-size: 12px; color: var(--muted); }
+.sched-time.link-btn { text-decoration: none; }
+.sched-time.link-btn:hover { color: var(--text); text-decoration: underline; }
+.sched-warn { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--text); }
 .sched-title { display: block; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
 .sched-title:hover { text-decoration: underline; }
 .sched-who { color: var(--muted); font-size: 12px; line-height: 16px; }
-.sched-notes { margin-top: 4px; display: grid; gap: 2px; }
-.sched-notes .warn-line { font-size: 12px; line-height: 16px; }
-.sched-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.sched-acts .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.sched-slot .sched-title, .sched-slot .sched-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-slot.roomy .sched-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sched-acts { display: flex; gap: 10px; font-size: 12px; line-height: 17px; white-space: nowrap; }
+.sched-acts .link-btn { font-size: 12px; line-height: 17px; }
+.sched-slot .link-btn:disabled, .sched-hall .link-btn:disabled, .sched-empty .link-btn:disabled { cursor: default; color: var(--faint); text-decoration: none; }
+button.sched-band:disabled { cursor: default; }
+button.sched-band:disabled:hover { background: var(--active); }
 .sched-list { padding: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; border: 1.5px solid transparent; }
 .sched-list.over { border-color: var(--text); }
 .sched-list .search { width: 100%; margin-top: 12px; }

@@ -3,8 +3,9 @@ import type { Schedule, ScheduleBand, ScheduleHall, ScheduleSlot } from '../../.
 import { moveHall, removeBand, removeHall, removeSlot, ScheduleError, setBand, toMin, updateHall, updateSlot } from '../lib/schedule.ts'
 
 export type Edit = (s: Schedule) => Schedule
-/** Applies an edit (asking first when it sends talks back to the list); `after` runs once it is saved. */
-export type Run = (edit: Edit, after?: () => void) => void
+/** Applies an edit; `after` runs once it is saved. It asks first when the edit sends talks back to the list, unless
+ *  `confirm` is false (placing or unplacing a talk). */
+export type Run = (edit: Edit, after?: () => void, opts?: { confirm?: boolean }) => void
 
 // An empty field is not 0: it reaches the range check as NaN and is refused there.
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v))
