@@ -109,7 +109,7 @@ A "Schedule" item in the main navigation, at `/schedule`.
    changed this slot", and the board shows the new state. Moving a talk that someone else already moved moves it from
    wherever it is now.
 9. **Add slot** starts after the latest-ending slot in that hall plus the gap (or at `firstStart` when the hall is
-   empty). If that would overlap a band, it starts right when the band ends, with no gap. This matches the sheet: lunch ends at 13:30, and the next slots start at 14:10. No day end. Times are "HH:MM" within the
+   empty). If that would overlap a band, it starts right when the band ends, with no gap. This matches the sheet: lunch runs 13:30–14:10, and the next slots in every hall start at 14:10. No day end. Times are "HH:MM" within the
    one day: a slot or band must end by 23:59 and after it starts. The board's time window is derived from the content:
    the earliest start to the latest end, rounded out to whole hours.
 10. **Bands over existing slots:** adding or moving a band over slots removes those slots. When any of them hold talks,
