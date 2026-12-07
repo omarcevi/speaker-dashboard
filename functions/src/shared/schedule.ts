@@ -51,3 +51,131 @@ export function readSchedule(raw: unknown): Schedule {
   }
   return { halls, slots, bands }
 }
+
+// ---- Edit operations: pure, never mutate their input, throw ScheduleError on refusal ----
+
+const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }): boolean => a.start < b.end && b.start < a.end
+const replaceHall = (s: Schedule, hallId: string, f: (h: ScheduleHall) => ScheduleHall): Schedule => ({ ...s, halls: s.halls.map((h) => (h.id === hallId ? f(h) : h)) })
+
+export function addHall(s: Schedule, id: string, name: string): Schedule {
+  const hall: ScheduleHall = { id, name, slotMinutes: 30, gapMinutes: 10, firstStart: s.halls[0]?.firstStart ?? '10:00' }
+  return { ...s, halls: [...s.halls, hall] }
+}
+
+export function updateHall(s: Schedule, hallId: string, patch: Partial<Pick<ScheduleHall, 'name' | 'slotMinutes' | 'gapMinutes' | 'firstStart'>>): Schedule {
+  if (patch.slotMinutes !== undefined && !inRange(patch.slotMinutes, 5, 480)) throw new ScheduleError('Slot length must be 5–480 minutes')
+  if (patch.gapMinutes !== undefined && !inRange(patch.gapMinutes, 0, 240)) throw new ScheduleError('Gap must be 0–240 minutes')
+  if (patch.firstStart !== undefined && toMin(patch.firstStart) === null) throw new ScheduleError('Start time must be HH:MM')
+  return replaceHall(s, hallId, (h) => ({ ...h, ...patch }))
+}
+
+export function moveHall(s: Schedule, hallId: string, dir: -1 | 1): Schedule {
+  const i = s.halls.findIndex((h) => h.id === hallId)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= s.halls.length) return s
+  const halls = [...s.halls]
+  ;[halls[i], halls[j]] = [halls[j], halls[i]]
+  return { ...s, halls }
+}
+
+export function removeHall(s: Schedule, hallId: string): Schedule {
+  return { ...s, halls: s.halls.filter((h) => h.id !== hallId), slots: s.slots.filter((x) => x.hallId !== hallId) }
+}
+
+export function nextSlotTimes(s: Schedule, hallId: string): { start: string; end: string } {
+  const hall = s.halls.find((h) => h.id === hallId)
+  if (!hall) throw new ScheduleError('No room left in the day')
+  const ends = s.slots.filter((x) => x.hallId === hallId).map((x) => toMin(x.end) ?? 0)
+  let start = ends.length ? Math.max(...ends) + hall.gapMinutes : (toMin(hall.firstStart) ?? 0)
+  for (;;) {
+    if (start + hall.slotMinutes > 23 * 60 + 59) throw new ScheduleError('No room left in the day')
+    const cand = { start: toTime(start), end: toTime(start + hall.slotMinutes) }
+    const hit = s.bands.find((b) => overlaps(cand, b))
+    if (!hit) return cand
+    start = toMin(hit.end) ?? start + 1 // a band's end is always valid and later than the candidate's start
+  }
+}
+
+export function addSlot(s: Schedule, hallId: string, id: string): Schedule {
+  if (!s.halls.some((h) => h.id === hallId)) return s
+  const { start, end } = nextSlotTimes(s, hallId)
+  return { ...s, slots: [...s.slots, { id, hallId, start, end, submissionId: null }] }
+}
+
+export function updateSlot(s: Schedule, slotId: string, start: string, end: string): Schedule {
+  const slot = s.slots.find((x) => x.id === slotId)
+  if (!slot) return s
+  const a = toMin(start), b = toMin(end)
+  if (a === null || b === null) throw new ScheduleError('Times must be HH:MM')
+  if (b <= a) throw new ScheduleError('End must be after start')
+  const span = { start, end }
+  if (s.slots.some((x) => x.id !== slotId && x.hallId === slot.hallId && overlaps(span, x))) throw new ScheduleError('Overlaps another slot in this hall')
+  const band = s.bands.find((x) => overlaps(span, x))
+  if (band) throw new ScheduleError(`Overlaps ${band.label}`)
+  return { ...s, slots: s.slots.map((x) => (x.id === slotId ? { ...x, start, end } : x)) }
+}
+
+export function removeSlot(s: Schedule, slotId: string): Schedule {
+  return { ...s, slots: s.slots.filter((x) => x.id !== slotId) }
+}
+
+export function setBand(s: Schedule, band: ScheduleBand): Schedule {
+  if (!validSpan(band.start, band.end)) throw new ScheduleError('End must be after start')
+  const other = s.bands.find((x) => x.id !== band.id && overlaps(band, x))
+  if (other) throw new ScheduleError(`Overlaps ${other.label}`)
+  const exists = s.bands.some((x) => x.id === band.id)
+  return {
+    ...s,
+    bands: exists ? s.bands.map((x) => (x.id === band.id ? band : x)) : [...s.bands, band],
+    slots: s.slots.filter((x) => !overlaps(x, band)),
+  }
+}
+
+export function removeBand(s: Schedule, bandId: string): Schedule {
+  return { ...s, bands: s.bands.filter((b) => b.id !== bandId) }
+}
+
+export function place(s: Schedule, cardId: string, slotId: string, expectedOccupant: string | null): Schedule {
+  const target = s.slots.find((x) => x.id === slotId)
+  if (!target || target.submissionId !== expectedOccupant) throw new ScheduleError('Someone just changed this slot')
+  if (target.submissionId === cardId) return s
+  const source = s.slots.find((x) => x.submissionId === cardId)
+  return {
+    ...s,
+    slots: s.slots.map((x) => {
+      if (x.id === slotId) return { ...x, submissionId: cardId }
+      if (source && x.id === source.id) return { ...x, submissionId: target.submissionId } // swap, or empty when the target was empty
+      return x
+    }),
+  }
+}
+
+export function unplace(s: Schedule, cardId: string): Schedule {
+  return { ...s, slots: s.slots.map((x) => (x.submissionId === cardId ? { ...x, submissionId: null } : x)) }
+}
+
+/** Placed ids in `before` that are placed nowhere in `after`. */
+export function talksRemovedBy(before: Schedule, after: Schedule): string[] {
+  const kept = new Set(after.slots.map((x) => x.submissionId))
+  return before.slots.flatMap((x) => (x.submissionId !== null && !kept.has(x.submissionId) ? [x.submissionId] : []))
+}
+
+/** The sheet's layout: three halls, five bands, and the slots that fit before the Panel. */
+export function sheetLayout(newId: () => string): Schedule {
+  const hall = (name: string, slotMinutes: number): ScheduleHall => ({ id: newId(), name, slotMinutes, gapMinutes: 10, firstStart: '11:00' })
+  const band = (label: string, start: string, end: string): ScheduleBand => ({ id: newId(), label, start, end })
+  let s: Schedule = {
+    halls: [hall('Main Hall', 30), hall('Second Hall', 30), hall('Workshop Hall', 60)],
+    slots: [],
+    bands: [band('Keynote', '10:00', '10:50'), band('Öğle Arası', '13:30', '14:10'), band('Panel', '17:30', '18:30'), band('Kapanış', '18:30', '19:00'), band('After Dinner', '19:00', '21:00')],
+  }
+  const panelStart = 17 * 60 + 30
+  for (const h of s.halls) {
+    for (;;) {
+      const next = nextSlotTimes(s, h.id)
+      if ((toMin(next.start) ?? 0) >= panelStart) break
+      s = addSlot(s, h.id, newId())
+    }
+  }
+  return s
+}
