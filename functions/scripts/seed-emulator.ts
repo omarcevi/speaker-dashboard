@@ -9,7 +9,8 @@ import { fakeSheet } from '../src/testing/fakeRows.js';
 import { refreshAi } from '../src/ai/refreshAi.js';
 import { fakeAiClient } from '../src/testing/fakeAiClient.js';
 import { seedTemplates } from '../src/email/seedTemplates.js';
-import type { EmailDoc, EmailTemplate, ReceivedMessage, ReplyLabel, Role, StagesDoc, SpeakerStages, ThreadDoc } from '../src/model.js';
+import { sheetLayout } from '../src/shared/schedule.js';
+import type { EmailDoc, EmailTemplate, ReceivedMessage, ReplyLabel, Role, ScheduleDoc, StagesDoc, SpeakerStages, ThreadDoc } from '../src/model.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
   throw new Error('Refusing to run: emulator host env vars are not set.');
@@ -48,12 +49,31 @@ async function main() {
   const ai = await refreshAi(db, fakeAiClient());
   console.log(`AI: ${ai.generated} overviews, map ${ai.mapUpdated ? 'updated' : 'unchanged'}`);
   await seedEmail();
+  await seedSchedule();
   const [subs, users, emails] = await Promise.all(
     ['submissions', 'users', 'emails'].map(c => db.collection(c).count().get()));
   console.log(`Seeded: ${subs.data().count} submissions, ${users.data().count} users, ${emails.data().count} emails`);
 }
 
 const SENDER = 'speakers@example.org';
+
+/** Schedule: the sheet's layout with two approved talks and the declined row-12 placed; row-5 (approved) stays unplaced. */
+async function seedSchedule() {
+  let n = 0;
+  const layout = sheetLayout(() => `seed-s${++n}`);
+  const [mainHall, secondHall] = layout.halls;
+  const place = (hallId: string, index: number, submissionId: string) => {
+    const slots = layout.slots.filter(x => x.hallId === hallId).sort((a, b) => a.start.localeCompare(b.start));
+    slots[index].submissionId = submissionId;
+  };
+  place(mainHall.id, 0, 'row-9');
+  place(secondHall.id, 2, 'row-11');
+  place(mainHall.id, 3, 'row-12');
+  const doc: ScheduleDoc = {
+    ...layout, updatedAt: Timestamp.now(), updatedBy: 'admin-uid', updatedByName: 'Admin User',
+  };
+  await db.doc('meta/schedule').set(doc);
+}
 
 /**
  * Speaker email: the two seeded templates, filled-in event settings and a little history so the UI has data: an

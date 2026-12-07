@@ -170,6 +170,10 @@ The owner does these steps once:
 
 Locally, the emulator also has two admin-only callables for testing: `devInjectMail({ threadId, kind: 'reply' | 'bounce', text })` adds a fake reply or bounce to a thread, and `devRunMail()` runs the send queue and the reply check once. Neither is deployed.
 
+## Schedule
+
+The **Schedule** page (`/schedule`) is a board of halls and time slots for the event day. Admins edit it: drag approved talks from the side list into slots, swap or move them, add halls, slots and bands, and press **Start from the sheet layout** to begin with the usual halls, bands and slots. Members can view it but not change it. The board is saved in `meta/schedule`. Nothing is published: the schedule is only a working plan for the team.
+
 ## Reply assistant
 
 The reply assistant helps the team with speaker replies in **Emails**. Each new reply is read with the Gemini Decisions API (`gemini-decision-1`). A reply that very clearly needs no answer (a thank-you, say) goes to **Cleared by AI**, where an admin can press **Undo**. A reply is never cleared while the speaker has an earlier reply the team hasn't answered, so a later "thanks" can't hide a question or a withdrawal. A reply that may be a withdrawal gets a warning. For replies that need an answer, the assistant drafts one with Gemini on Vertex AI (EU), using the **Speaker facts** and fields under **Event settings**, the templates, the speaker's talk and their own conversation. Nothing is ever sent automatically: an admin reviews and sends every draft.
