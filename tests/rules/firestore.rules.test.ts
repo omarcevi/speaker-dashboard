@@ -479,6 +479,44 @@ describe('meta/stages', () => {
   });
 });
 
+describe('schedule', () => {
+  const sc = (extra: object = {}) => ({
+    halls: [], slots: [], bands: [],
+    updatedAt: serverTimestamp(), updatedBy: 'adm1', updatedByName: 'Adele', ...extra,
+  });
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `x${i}` }));
+  it('member can read meta/schedule', async () => {
+    await assertSucceeds(getDoc(doc(as('mem1'), 'meta/schedule')));
+  });
+  it('waiting user cannot read meta/schedule', async () => {
+    await assertFails(getDoc(doc(as('wait1'), 'meta/schedule')));
+  });
+  it('admin can create and update a valid meta/schedule', async () => {
+    await assertSucceeds(setDoc(doc(as('adm1'), 'meta/schedule'), sc()));
+    await assertSucceeds(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ halls: many(20), slots: many(300), bands: many(30) })));
+  });
+  it('admin cannot add an extra key', async () => {
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ x: 1 })));
+  });
+  it('admin cannot exceed the list caps', async () => {
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ halls: many(21) })));
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ slots: many(301) })));
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ bands: many(31) })));
+  });
+  it('admin cannot write a non-list', async () => {
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ slots: 'a' })));
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ halls: 'a' })));
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ bands: 'a' })));
+  });
+  it('admin cannot set another updatedBy or updatedByName', async () => {
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ updatedBy: 'mem1' })));
+    await assertFails(setDoc(doc(as('adm1'), 'meta/schedule'), sc({ updatedByName: 'Someone' })));
+  });
+  it('member cannot write meta/schedule', async () => {
+    await assertFails(setDoc(doc(as('mem1'), 'meta/schedule'), sc({ updatedBy: 'mem1', updatedByName: 'Mo' })));
+  });
+});
+
 describe('speakerStages', () => {
   const ss = (extra: object = {}) => ({
     skipped: ['s1'], added: [], updatedAt: serverTimestamp(), updatedBy: 'adm1', updatedByName: 'Adele', ...extra,

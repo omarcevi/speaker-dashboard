@@ -52,6 +52,13 @@ export function readSchedule(raw: unknown): Schedule {
   return { halls, slots, bands }
 }
 
+/** Mirrors the rule caps on meta/schedule, so the UI can say what is wrong instead of showing a permission error. */
+export function checkCaps(s: Schedule): void {
+  if (s.halls.length > 20) throw new ScheduleError('Too many halls (max 20)')
+  if (s.slots.length > 300) throw new ScheduleError('Too many slots (max 300)')
+  if (s.bands.length > 30) throw new ScheduleError('Too many bands (max 30)')
+}
+
 // ---- Edit operations: pure, never mutate their input, throw ScheduleError on refusal ----
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }): boolean => a.start < b.end && b.start < a.end

@@ -1,8 +1,9 @@
 import { addDoc, collection, deleteDoc, doc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { ref as storageRef, uploadBytes } from 'firebase/storage'
-import type { EmailTemplate, EventField, RecipientRule, Role, Stage, Status, TemplateAttachment } from '../../../functions/src/model.ts'
+import type { EmailTemplate, Schedule, EventField, RecipientRule, Role, Stage, Status, TemplateAttachment } from '../../../functions/src/model.ts'
 import { db, storage } from '../firebase.ts'
 import { displayFileName, safeFileName } from '../lib/emails.ts'
+import { checkCaps, readSchedule } from '../lib/schedule.ts'
 import { changedExceptions, readExceptions, readStages } from '../lib/stages.ts'
 
 export interface Actor { uid: string; name: string }
@@ -109,6 +110,17 @@ export async function setStageException(speakerKey: string, stageId: string, whi
     const stageIds = readStages((await tx.get(doc(db, 'meta', 'stages'))).data()).map((s) => s.id)
     const current = readExceptions((await tx.get(ref)).data())
     tx.set(ref, { ...changedExceptions(current, stageIds, stageId, which, on), updatedAt: serverTimestamp(), updatedBy: me.uid, updatedByName: me.name })
+  })
+}
+
+/** Change the schedule board. Read, edited and written in one transaction so two admins never overwrite each other.
+ *  A ScheduleError thrown by `edit` (or by the cap check) aborts the write and is rethrown for the UI to show. */
+export async function changeSchedule(edit: (s: Schedule) => Schedule, me: Actor): Promise<void> {
+  const ref = doc(db, 'meta', 'schedule')
+  await runTransaction(db, async (tx) => {
+    const result = edit(readSchedule((await tx.get(ref)).data()))
+    checkCaps(result)
+    tx.set(ref, { halls: result.halls, slots: result.slots, bands: result.bands, updatedAt: serverTimestamp(), updatedBy: me.uid, updatedByName: me.name })
   })
 }
 

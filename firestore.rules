@@ -75,6 +75,21 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    // Schedule board (halls, slots, bands). Same pattern as meta/stages.
+    match /meta/schedule {
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['halls', 'slots', 'bands', 'updatedAt', 'updatedBy', 'updatedByName'])
+        && request.resource.data.halls is list
+        && request.resource.data.halls.size() <= 20
+        && request.resource.data.slots is list
+        && request.resource.data.slots.size() <= 300
+        && request.resource.data.bands is list
+        && request.resource.data.bands.size() <= 30
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedByName == me().name
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Per-speaker stage exceptions, keyed by speakerKey.
     match /speakerStages/{key} {
       allow read: if isMember();

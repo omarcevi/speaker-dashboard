@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  EMPTY_SCHEDULE, ScheduleError, addHall, addSlot, moveHall, nextSlotTimes, place, readSchedule, removeBand, removeHall,
+  EMPTY_SCHEDULE, ScheduleError, checkCaps, addHall, addSlot, moveHall, nextSlotTimes, place, readSchedule, removeBand, removeHall,
   removeSlot, setBand, sheetLayout, talksRemovedBy, toMin, toTime, unplace, updateHall, updateSlot,
 } from '../src/shared/schedule.js'
 
@@ -256,5 +256,22 @@ describe('sheetLayout', () => {
     expect(times(s, hid('Main Hall'))).toEqual(main)
     expect(times(s, hid('Second Hall'))).toEqual(main)
     expect(times(s, hid('Workshop Hall'))).toEqual(['11:00-12:00', '12:10-13:10', '14:10-15:10', '15:20-16:20', '16:30-17:30'])
+  })
+})
+
+describe('checkCaps', () => {
+  const many = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
+  const sched = (h: number, s: number, b: number) => ({
+    halls: many(h, (i) => hall({ id: `h${i}` })),
+    slots: many(s, (i) => slot({ id: `s${i}` })),
+    bands: many(b, (i) => band({ id: `b${i}` })),
+  })
+  it('accepts exactly the caps', () => {
+    expect(() => checkCaps(sched(20, 300, 30))).not.toThrow()
+  })
+  it('refuses too many halls, slots and bands with a clear message', () => {
+    expect(() => checkCaps(sched(21, 0, 0))).toThrow(new ScheduleError('Too many halls (max 20)'))
+    expect(() => checkCaps(sched(0, 301, 0))).toThrow(new ScheduleError('Too many slots (max 300)'))
+    expect(() => checkCaps(sched(0, 0, 31))).toThrow(new ScheduleError('Too many bands (max 30)'))
   })
 })
