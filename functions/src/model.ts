@@ -127,3 +127,10 @@ export interface ReceivedMessage {
 }
 // meta/mail. Ruling 14: sendError is written only by the send run and pollError only by the reply check.
 export interface MailMeta { lastPollAt: Ts | null; lastSendAt: Ts | null; sendError: string | null; pollError: string | null }
+
+// Schedule board. Times are "HH:MM" strings on the single event day.
+export interface ScheduleHall { id: string; name: string; slotMinutes: number; gapMinutes: number; firstStart: string }
+export interface ScheduleSlot { id: string; hallId: string; start: string; end: string; submissionId: string | null }
+export interface ScheduleBand { id: string; label: string; start: string; end: string }
+export interface Schedule { halls: ScheduleHall[]; slots: ScheduleSlot[]; bands: ScheduleBand[] }
+export interface ScheduleDoc extends Schedule { updatedAt: Ts; updatedBy: string; updatedByName: string } // meta/schedule
