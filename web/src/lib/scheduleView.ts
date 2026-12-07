@@ -84,3 +84,9 @@ export function timeWindow(s: Schedule): { from: number; to: number } {
   const to = Math.max(...s.slots.map((x) => min(x.end)))
   return { from: Math.floor(from / 60) * 60, to: Math.ceil(to / 60) * 60 }
 }
+
+/** "First Last", plus " & First Last" for a co-speaker. */
+export function speakerNames(c: Card): string {
+  const co = c.coSpeaker ? `${c.coSpeaker.firstName} ${c.coSpeaker.lastName}`.trim() : ''
+  return [`${c.firstName} ${c.lastName}`.trim(), co].filter(Boolean).join(' & ')
+}
