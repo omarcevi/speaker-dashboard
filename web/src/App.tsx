@@ -12,6 +12,7 @@ import ImportPage from './pages/ImportPage.tsx'
 import ListPage from './pages/ListPage.tsx'
 import LogisticsPage from './pages/LogisticsPage.tsx'
 import MeetingPage from './pages/MeetingPage.tsx'
+import SchedulePage from './pages/SchedulePage.tsx'
 import TopicMapPage from './pages/TopicMapPage.tsx'
 import SendPage from './pages/SendPage.tsx'
 import SignInPage from './pages/SignInPage.tsx'
@@ -51,6 +52,7 @@ function Shell() {
           <Route path="/" element={<ListPage />} />
           <Route path="/talk/:id" element={<MeetingPage />} />
           <Route path="/logistics" element={<LogisticsPage />} />
+          <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/map" element={<TopicMapPage />} />
           <Route path="/emails" element={<EmailsPage />} />
           <Route path="/emails/templates" element={<TemplatesPage />} />

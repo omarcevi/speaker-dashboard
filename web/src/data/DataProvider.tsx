@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, type QuerySnapshot } from 'firebase/firestore'
-import type { AdvocuMeta, AiDoc, AiMeta, Comment, EmailDoc, EmailTemplate, EventSettings, MailMeta, Review, Score, Stage, Submission, SyncMeta, ThreadDoc, TopicMap } from '../../../functions/src/model.ts'
+import type { AdvocuMeta, AiDoc, AiMeta, Comment, EmailDoc, EmailTemplate, EventSettings, MailMeta, Review, Schedule, Score, Stage, Submission, SyncMeta, ThreadDoc, TopicMap } from '../../../functions/src/model.ts'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { db } from '../firebase.ts'
 import { buildCards, type Card } from '../lib/cards.ts'
+import { EMPTY_SCHEDULE, readSchedule } from '../lib/schedule.ts'
 import { readExceptions, readStages, type Exceptions } from '../lib/stages.ts'
 
 type CommentWithId = Comment & { id: string }
@@ -32,6 +33,10 @@ interface DataValue {
   speakerStages: Map<string, Exceptions>
   /** The `meta/stages` listener failed: `stages` is not what is stored, so it must not be saved over. */
   stagesFailed: boolean
+  /** The board's halls, slots and bands from `meta/schedule`; empty when none are set up. */
+  schedule: Schedule
+  /** The `meta/schedule` listener failed: `schedule` is not what is stored, so the board must not offer edits. */
+  scheduleFailed: boolean
   loading: boolean
   error: string | null
 }
@@ -56,6 +61,8 @@ const emptyLoaded: Loaded = {
   stages: [],
   speakerStages: new Map(),
   stagesFailed: false,
+  schedule: EMPTY_SCHEDULE,
+  scheduleFailed: false,
   error: null,
 }
 
@@ -74,7 +81,7 @@ function groupBySubmission<T extends { submissionId: string }>(snap: QuerySnapsh
   return map
 }
 
-const SOURCES = 16
+const SOURCES = 17
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { me } = useAuth()
@@ -161,6 +168,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setData((p) => ({ ...p, stages: readStages(snap.data()) }))
         markReady('stages')
       }, (e) => { setData((p) => ({ ...p, stagesFailed: true })); fail('stages')(e) }),
+      onSnapshot(doc(db, 'meta', 'schedule'), (snap) => {
+        setData((p) => ({ ...p, schedule: readSchedule(snap.data()) }))
+        markReady('schedule')
+      }, (e) => { setData((p) => ({ ...p, scheduleFailed: true })); fail('schedule')(e) }),
       onSnapshot(collection(db, 'speakerStages'), (snap) => {
         const speakerStages = new Map(snap.docs.map((d) => [d.id, readExceptions(d.data())]))
         setData((p) => ({ ...p, speakerStages }))
